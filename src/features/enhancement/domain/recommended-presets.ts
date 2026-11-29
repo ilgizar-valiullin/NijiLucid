@@ -23,33 +23,8 @@ export const DEFAULT_RECOMMENDED_PRESET_MODE_ID = 'recommended-detail-preserving
  * informational.
  */
 export const RECOMMENDED_PRESET_MODES: readonly RecommendedPresetMode[] = [
-  {
-    id: 'recommended-detail-preserving',
-    presetId: 'detail-preserving',
-    name: 'Detail Preserving',
-    nameKey: 'recommendedDetailPreserving',
-    effectFamily: 'ONNX SPANx2',
-    isBuiltIn: true,
-    isRecommended: true,
-  },
-  {
-    id: 'recommended-compression-cleanup',
-    presetId: 'compression-cleanup',
-    name: 'Compression Cleanup',
-    nameKey: 'recommendedCompressionCleanup',
-    effectFamily: 'ONNX SPANx2',
-    isBuiltIn: true,
-    isRecommended: true,
-  },
-  {
-    id: 'recommended-soft-style',
-    presetId: 'soft-style',
-    name: 'Soft Style',
-    nameKey: 'recommendedSoftStyle',
-    effectFamily: 'ONNX SPANx2',
-    isBuiltIn: true,
-    isRecommended: true,
-  },
+  // User keeps only the SPAN2 mode + the path probe; recommended list retains one SPAN2 entry.
+  { id: 'recommended-detail-preserving', presetId: 'detail-preserving', name: 'Detail Preserving', nameKey: 'recommendedDetailPreserving', effectFamily: 'ONNX SPANx2', isBuiltIn: true, isRecommended: true },
 ];
 
 /** Every tier resolves to the single onnx SPAN x2 effect ID. */

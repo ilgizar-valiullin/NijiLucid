@@ -17,12 +17,11 @@ import {
 import type { RecommendedPresetResolutionContext } from './recommended-presets';
 
 export const BUILTIN_MODES: BuiltInMode[] = [
-  { id: 'builtin-mode-a', baseMode: 'A', name: 'Mode A', backendId: 'onnx', presetKey: 'A', isBuiltIn: true },
-  { id: 'builtin-mode-b', baseMode: 'B', name: 'Mode B', backendId: 'onnx', presetKey: 'B', isBuiltIn: true },
-  { id: 'builtin-mode-c', baseMode: 'C', name: 'Mode C', backendId: 'onnx', presetKey: 'C', isBuiltIn: true },
-  { id: 'builtin-mode-aa', baseMode: 'A+A', name: 'Mode A+A', backendId: 'onnx', presetKey: 'A+A', isBuiltIn: true },
-  { id: 'builtin-mode-bb', baseMode: 'B+B', name: 'Mode B+B', backendId: 'onnx', presetKey: 'B+B', isBuiltIn: true },
-  { id: 'builtin-mode-ca', baseMode: 'C+A', name: 'Mode C+A', backendId: 'onnx', presetKey: 'C+A', isBuiltIn: true },
+  // Only the two modes the user keeps: SPAN2 (default ONNX effect) + the weight-free path probe.
+  // baseMode/presetKey = 'A' (kept legacy id) so resolvePresetEffects('onnx', presetKey, tier)
+  // routes to the ONNX SPANx2 catalog; the probe is selectable as the second mode.
+  { id: 'builtin-mode-span2', baseMode: 'A', name: 'SPAN2 (ONNX x2)', backendId: 'onnx', presetKey: 'A', isBuiltIn: true },
+  { id: 'builtin-mode-pathprobe', baseMode: 'A', name: 'Path probe (weight-free x2)', backendId: 'onnx', presetKey: 'A', isBuiltIn: true },
 ];
 
 export function synchronizeEffectsForCustomModes(modes: CustomMode[]): CustomMode[] {
