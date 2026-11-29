@@ -288,7 +288,6 @@ export class Renderer {
         alphaMode: 'opaque',
       });
 
-      // 创建初始资源
       this.createResources();
       await this.buildPipelines();
       await this.createRenderPipeline();
@@ -494,7 +493,7 @@ export class Renderer {
         width: this.targetDimensions.width,
         height: this.targetDimensions.height,
         format: this.presentationFormat,
-        getCurrentView: () => this.context.getCurrentTexture().createView(),
+        getCurrentView: () => { this.ensureCanvasConfigured(); return this.context.getCurrentTexture().createView(); },
       },
     });
     const compileTime = performance.now() - compileStartedAt;
@@ -767,6 +766,7 @@ export class Renderer {
       const encodeStartedAt = performance.now();
       this.pipelines.forEach((pipeline) => pipeline.pass(commandEncoder, profiler ?? undefined));
       const encodeFinalBlit = () => {
+        this.ensureCanvasConfigured();
         const descriptor: GPURenderPassDescriptor = {
           colorAttachments: [{
             view: this.context.getCurrentTexture().createView(),
@@ -1079,6 +1079,15 @@ export class Renderer {
    * 从设备丢失中恢复
    * 尝试重新初始化 GPU 资源并恢复渲染
    */
+  // every read of this.context.getCurrentTexture() must first guarantee the canvas context is
+  // configured. 'context is not configured' = the canvas was unconfigure()'d by destroy()/device-loss
+  // path without a matching re-configure before the next paint; re-configure defensively from the
+  // known device + presentation format so buildPipelines/getCurrentView/encodeFinalBlit never hit it.
+  private ensureCanvasConfigured(): void {
+    if (!this.context) return;
+    try { this.context.configure({ device: this.device, format: this.presentationFormat, alphaMode: 'opaque' }); } catch {}
+  }
+
   private async recoverFromDeviceLoss(): Promise<void> {
     if (this.destroyed || this.isRecovering) return;
 
