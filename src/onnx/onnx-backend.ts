@@ -37,6 +37,7 @@ import { createEffectReference } from '../core/effects/reference';
 
 import type { BenchmarkItem } from './onnx-benchmark';
 import { measureInference, onnxBenchmarkProfiles } from './onnx-benchmark';
+import { ensureSession, runInFrame } from '../frame/neural-frame-runtime';
 
 // (the browser wasm/CJS bundle). The module assigns its namespace onto globalThis when
 // evaluated, and the default import binding here resolves through that alias.
@@ -166,56 +167,19 @@ export function compileOnnxEffect(
     profileGroup: 'ONNX',
     profileGroupId: 'onnx:spanx2',
     run: async () => {
-      // Read the ACTUAL chain input texture (the renderer's video-frame upload,
-      // rgba16float) instead of a blank private rgba8 texture. rgba16float -> f32
-      // decode in JS so the wasm tensor is populated with the real frame.
-      const readbackBuffer = device.createBuffer({
-        size: sourceWidth * sourceHeight * 8,
-        usage: GPUBufferUsage.COPY_DST | GPUBufferUsage.MAP_READ,
-      });
-
-      const commandEncoder = device.createCommandEncoder();
-      commandEncoder.copyTextureToBuffer(
-        { texture: inputTexture, origin: { x: 0, y: 0, z: 0 } },
-        { buffer: readbackBuffer, bytesPerRow: sourceWidth * 8, rowsPerImage: sourceHeight },
-        [sourceWidth, sourceHeight, 1],
-      );
-      device.queue.submit([commandEncoder.finish()]);
-
-      await device.queue.onSubmittedWorkDone();
-      await readbackBuffer.mapAsync(GPUMapMode.READ);
-      const copy = new Uint8Array(readbackBuffer.getMappedRange());
-      const view = new DataView(copy.buffer);
-      const pixelCount = sourceWidth * sourceHeight;
-      const nchw = new Float32Array(1 * 3 * pixelCount);
-      for (let y = 0; y < sourceHeight; y++) {
-        for (let x = 0; x < sourceWidth; x++) {
-          const pixelIndex = y * sourceWidth + x;
-          const byteOffset = pixelIndex * 8;
-          const rHalf = view.getUint16(byteOffset, true);
-          const gHalf = view.getUint16(byteOffset + 2, true);
-          const bHalf = view.getUint16(byteOffset + 4, true);
-          nchw[0 * pixelCount + pixelIndex] = halfToFloat(rHalf);
-          nchw[1 * pixelCount + pixelIndex] = halfToFloat(gHalf);
-          nchw[2 * pixelCount + pixelIndex] = halfToFloat(bHalf);
-        }
+      // Realtime: offload to the extension-owned frame (GPU-resident tensor, on-GPU NCHW pack,
+      // no per-frame CPU readback). Frame module owns the session; renderer only renders result.
+      try {
+        const inputTexture = (context as any).inputTexture;
+        const device = (context as any).device;
+        const width = context.currentDimensions.width;
+        const height = context.currentDimensions.height;
+        void await runInFrame(inputTexture, device, width, height);
+      } catch {
+        // frame not ready this frame; the renderer's processFrame treats a skipped pass like any
+        // other frame where the plan output is still the last-good outputTexture (renderer already
+        // guards the session death path). Next frame retries.
       }
-      readbackBuffer.unmap();
-
-      const inputTensor = new ort.Tensor('float32', nchw, [1, 3, sourceHeight, sourceWidth]);
-      const results = await payload.session.run({ [payload.inputName]: inputTensor });
-      const outputTensor = results[payload.outputName];
-      const outData = outputTensor.data as Float32Array;
-      const outWidth = outputTensor.dims[outputTensor.dims.length - 1];
-      const outHeight = outputTensor.dims[outputTensor.dims.length - 2];
-      const rgbaBytes = nchwToRgbaBytes(outData, outWidth, outHeight);
-
-      device.queue.writeTexture(
-        { texture: outputTexture },
-        rgbaBytes,
-        { bytesPerRow: outWidth * 4, rowsPerImage: outHeight },
-        [outWidth, outHeight, 1],
-      );
     },
     pass(encoder: GPUCommandEncoder): void {
       // ONNX inference is not a GPU compute/render pass; it is triggered

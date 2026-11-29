@@ -1,0 +1,20 @@
+<!doctype html>
+<!-- Extension-owned frame (flux-fidelity parity): the ONNX Runtime Web session (webgpu provider)
+     lives here instead of the content/options page script scope. Advantages:
+       - the runtime's dynamic import() of its wasm/ESM loader (ort-wasm-simd-threaded.mjs) and the
+         wasm binary fetch resolve against THIS frame's extension origin (chrome-extension://id/),
+         where webpack emitted the files + manifest web_accessible_resources exposes *.mjs/*.wasm.
+         Content-script scope is a different origin (the page's), which is exactly the
+         "Failed to fetch dynamically imported module" failure the per-frame path hit before.
+       - the owning context (this frame) is never torn down while the video enhancer is active, so
+         an in-flight session.run() cannot throw "Extension context invalidated" mid-frame.
+     The renderer (renderer/index.ts) keeps the WebGPU device + the video-frame upload path; it
+     asks this frame to run the model by postMessage and renders the result itself. -->
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>neural-frame</title>
+    <script src="neural-frame-runtime.js"></script>
+  </head>
+  <body></body>
+</html>

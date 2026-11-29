@@ -46,6 +46,7 @@ module.exports = (env, argv) => {
 
   return {
     entry: {
+      'neural-frame': './src/frame/neural-frame-runtime.ts',
       popup: './src/ui/popup/popup.ts',
       options: './src/ui/options/options.ts',
       onboarding: './src/ui/onboarding/onboarding.ts',
@@ -93,6 +94,7 @@ module.exports = (env, argv) => {
       }),
       new HtmlWebpackPlugin({ filename: 'popup.html', template: './src/ui/popup/popup.html', chunks: ['popup'] }),
       new HtmlWebpackPlugin({ filename: 'options.html', template: './src/ui/options/options.html', chunks: ['options'] }),
+      new HtmlWebpackPlugin({ filename: 'neural-frame.html', template: './src/frame/neural-frame.html', chunks: ['neural-frame'] }),
       new HtmlWebpackPlugin({ filename: 'onboarding.html', template: './src/ui/onboarding/onboarding.html', chunks: ['onboarding'] }),
       new MiniCssExtractPlugin({ filename: '[name].css' }),
       new ExtensionManifestPlugin({ config: { base: manifest }, pkgJsonProps: ['version'] }),

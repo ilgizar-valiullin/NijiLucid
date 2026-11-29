@@ -60,7 +60,9 @@
         "*.js",
         "*.wasm",
         "models/*.onnx",
-        "*.mjs"
+        "*.mjs",
+        "neural-frame.html",
+        "neural-frame-runtime.js"
       ],
       "matches": [
         "<all_urls>"
