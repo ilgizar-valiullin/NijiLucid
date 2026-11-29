@@ -1,12 +1,12 @@
 /**
  * onnxruntime-web backend — SPAN x2 FP32 super-resolution.
  *
- * Replaces the WebGPU shader pipelines (Anime4K / ArtCNN / ACNet / CuNNy /
- * core) with one onnxruntime-web inference pass. The renderer bridge reads the
- * current RGBA video frame back from a GPU texture, normalizes it to a
- * float32 NCHW [0..1] tensor, runs the SPAN x2 FP32 ONNX model, and writes the
- * upscaled result back into an RGBA8 GPU texture. The existing canvas
- * compositing path (render-composite) draws the result.
+ * Replaces the WebGPU shader pipelines (Anime4K / ArtCNN / ACNet / CuNNy / core)
+ * with a single onnxruntime-web inference pass. The renderer bridge reads the
+ * current RGBA video frame back from a GPU texture, normalizes it to a float32
+ * NCHW [0..1] tensor, runs the SPAN x2 FP32 ONNX model, and writes the upscaled
+ * result back into an RGBA8 GPU texture. The existing canvas compositing path
+ * (render-composite) draws the result.
  *
  * Design goals:
  *  - No dependency on the Anime4K shader graph / generated WGSL pipelines.
@@ -38,13 +38,11 @@ import { createEffectReference } from '../core/effects/reference';
 import type { BenchmarkItem } from './onnx-benchmark';
 import { measureInference, onnxBenchmarkProfiles } from './onnx-benchmark';
 
-declare const ort: {
-  env: { wasm?: { wasmPaths?: string } };
-  InferenceSession: {
-    create(path: string, options?: Record<string, unknown>): Promise<any>;
-  };
-  Tensor: new (type: string, data: Float32Array, dims: number[]) => any;
-};
+// (the browser wasm/CJS bundle). The module assigns its namespace onto globalThis when
+// evaluated, and the default import binding here resolves through that alias.
+
+
+declare const ort: { env: { wasm?: { wasmPaths?: string } }; InferenceSession: { create(path: string, options?: Record<string, unknown>): Promise<any> }; Tensor: new (type: string, data: Float32Array, dims: number[]) => any; };
 
 export const onnxBackendId = 'onnx';
 export const onnxBackendDisplayName = 'ONNX (SPAN x2 FP32)';
@@ -220,8 +218,7 @@ export const onnxBackend: AlgorithmBackend = {
     return onnxEffectDescriptors;
   },
   resolvePreset(modeId: string, tier: PerformanceTier): EffectReference[] {
-    const presetKey = (modeId in onnxPresetTemplates ? modeId : 'A') as keyof typeof onnxPresetTemplates;
-    return onnxPresetTemplates[presetKey][tier].map(() => createEffectReference(onnxEffectDescriptors[0]));
+    return resolveOnnxPreset(modeId, tier);
   },
   async compileEffect(effect: EffectReference, context: CompileEffectContext): Promise<CompiledEffectNode> {
     const descriptor = onnxEffectDescriptors.find(d => d.key === effect.key);
@@ -271,5 +268,7 @@ const onnxPresetTemplates: Readonly<Record<string, Readonly<Record<PerformanceTi
 };
 
 export function resolveOnnxPreset(modeId: string, tier: PerformanceTier): EffectReference[] {
-  return onnxBackend.resolvePreset(modeId, tier);
+  const preset = (modeId in onnxPresetTemplates ? modeId : 'A') as keyof typeof onnxPresetTemplates;
+  const effectDescriptor = onnxEffectDescriptors[0];
+  return onnxPresetTemplates[preset][tier].map(() => createEffectReference(effectDescriptor));
 }

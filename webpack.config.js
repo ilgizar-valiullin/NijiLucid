@@ -1,4 +1,5 @@
 const path = require('path');
+const webpack = require('webpack');
 const { CleanWebpackPlugin } = require('clean-webpack-plugin');
 const CopyWebpackPlugin = require('copy-webpack-plugin');
 const HtmlWebpackPlugin = require('html-webpack-plugin');
@@ -69,9 +70,14 @@ module.exports = (env, argv) => {
       ],
     },
     resolve: {
+      alias: {
+        'onnxruntime-web': path.join(__dirname, 'node_modules/onnxruntime-web/dist/ort.wasm.min.js'),
+      },
       extensions: ['.ts', '.js', '.wgsl'],
     },
     plugins: [
+      new webpack.ProvidePlugin({ ort: 'onnxruntime-web' }),
+      
       new CleanWebpackPlugin(),
       new CopyWebpackPlugin({
         patterns: [
@@ -82,9 +88,9 @@ module.exports = (env, argv) => {
           { from: 'licenses', to: 'licenses' },
           { from: 'THIRD_PARTY_NOTICES.md' },
           { from: 'models', to: 'models' },
+          { from: 'node_modules/onnxruntime-web/dist/ort.wasm.min.js', to: 'ort.wasm.min.js' },
           { from: 'node_modules/onnxruntime-web/dist/ort-wasm-simd-threaded.wasm', to: 'ort-wasm-simd-threaded.wasm' },
           { from: 'node_modules/onnxruntime-web/dist/ort-wasm-simd-threaded.jsep.wasm', to: 'ort-wasm-simd-threaded.jsep.wasm' },
-          { from: 'node_modules/onnxruntime-web/dist/ort.js', to: 'ort.js' },
           { from: 'node_modules/onnxruntime-web/dist/ort.wasm.js', to: 'ort.wasm.js' },
           { from: 'node_modules/onnxruntime-web/dist/ort.wasm.min.js', to: 'ort.wasm.min.js' },
         ],

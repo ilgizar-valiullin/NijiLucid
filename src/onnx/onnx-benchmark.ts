@@ -1,5 +1,24 @@
+/**
+ * onnxruntime-web runtime helpers for the ONNX benchmark pass.
+ *
+ * The runtime itself (the `ort` namespace) is supplied by webpack's alias +
+ * ProvidePlugin resolving 'onnxruntime-web' -> dist/ort.wasm.min.js (the browser
+ * wasm/CJS bundle), which assigns `ort` onto globalThis when it evaluates. This
+ * module only wires the shape (ambient declaration) and the pure helpers; it
+ * never imports the runtime directly — esbuild strips the ambient at build time
+ * and webpack's ProvidePlugin makes the global available in the bundle scope.
+ */
+
 import type { BenchmarkProfile, GPUBenchmarkResult, PerformanceTier } from '../types';
 import type { EffectDescriptor } from '../types';
+
+// onnxruntime-web browser bundle assigns the runtime namespace onto globalThis.
+declare const ort: {
+  InferenceSession: {
+    create(path: string, options?: Record<string, unknown>): Promise<any>;
+  };
+  Tensor: new (type: string, data: Float32Array, dims: number[]) => any;
+};
 
 export interface BenchmarkItem {
   id: string;
@@ -14,8 +33,8 @@ export interface OnnxBenchmarkOptions {
 }
 
 /**
- * Measures an async inference callback and returns average + max frame time
- * (ms) across `timedRuns` executions after `warmupRuns` warmup runs.
+ * Measure an async inference callback and return average + max frame time (ms)
+ * across `timedRuns` executions after `warmupRuns` warmup runs.
  */
 export async function measureInference(
   run: () => Promise<void>,
