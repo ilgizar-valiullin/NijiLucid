@@ -9,8 +9,8 @@
  * and webpack's ProvidePlugin makes the global available in the bundle scope.
  */
 
-import type { BenchmarkProfile, GPUBenchmarkResult, PerformanceTier } from '../types';
-import type { EffectDescriptor } from '../types';
+import type { BenchmarkProfile, GPUBenchmarkResult, PerformanceTier } from '../../types';
+import type { EffectDescriptor } from '../../types';
 
 // onnxruntime-web browser bundle assigns the runtime namespace onto globalThis.
 declare const ort: {

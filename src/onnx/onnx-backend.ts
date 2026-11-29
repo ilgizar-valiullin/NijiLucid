@@ -25,15 +25,15 @@ import type {
   EffectDescriptor,
   EffectReference,
   PerformanceTier,
-} from '../types';
+} from '../../types';
 import type {
   AlgorithmBackend,
   BenchmarkProfile,
   CompileEffectContext,
   CompiledEffectNode,
   PipelinePass,
-} from '../core/effects/backend-types';
-import { createEffectReference } from '../core/effects/reference';
+} from '../../core/effects/backend-types';
+import { createEffectReference } from '../../core/effects/reference';
 
 import type { BenchmarkItem } from './onnx-benchmark';
 import { measureInference, onnxBenchmarkProfiles } from './onnx-benchmark';
@@ -42,7 +42,11 @@ import { measureInference, onnxBenchmarkProfiles } from './onnx-benchmark';
 // evaluated, and the default import binding here resolves through that alias.
 
 
-declare const ort: { env: { wasm?: { wasmPaths?: string } }; InferenceSession: { create(path: string, options?: Record<string, unknown>): Promise<any> }; Tensor: new (type: string, data: Float32Array, dims: number[]) => any; };
+declare const ort: {
+  env: { wasm?: { wasmPaths?: string; numThreads?: number } };
+  InferenceSession: { create(path: string, options?: Record<string, unknown>): Promise<any> };
+  Tensor: new (type: string, data: Float32Array, dims: number[]) => any;
+};
 
 export const onnxBackendId = 'onnx';
 export const onnxBackendDisplayName = 'ONNX (SPAN x2 FP32)';
@@ -68,6 +72,12 @@ interface OnnxPipelinePass extends PipelinePass {
 /** Load (and cache) the ONNX inference session for the SPAN x2 FP32 model. */
 export const onnxSpanX2Loader = async (): Promise<OnnxEffectPayload> => {
   if (ort.env && ort.env.wasm) {
+    // Force the non-threaded wasm path. The threaded path performs a dynamic import()
+    // of './ort-wasm-simd-threaded.mjs' from within a Chromium extension renderer
+    // worker, which Chrome blocks ("Failed to fetch dynamically imported module").
+    // With numThreads === 1 the runtime fetches the wasm binary via its wasm path
+    // resolution instead, and threaded .mjs worker is never requested.
+    ort.env.wasm.numThreads = 1;
     ort.env.wasm.wasmPaths =
       (typeof chrome !== 'undefined' && chrome.runtime && chrome.runtime.getURL('')) || './';
   }

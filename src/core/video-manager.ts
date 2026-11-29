@@ -1,6 +1,6 @@
 import { VideoEnhancer } from './video-enhancer';
 import { NIJILUCID_APPLIED_ATTR } from '../constants';
-import type { NijiLucidSettings } from '../types';
+import type { NijiLucidSettings } from '../../types';
 import { stashEnhancer, findAndunstashEnhancer } from './enhancer-stash';
 import * as EnhancerMap from './enhancer-map';
 import { createLogger } from '../utils/logger';

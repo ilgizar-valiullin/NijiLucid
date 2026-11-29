@@ -59,7 +59,8 @@
       "resources": [
         "*.js",
         "*.wasm",
-        "models/*.onnx"
+        "models/*.onnx",
+        "*.mjs"
       ],
       "matches": [
         "<all_urls>"

@@ -88,12 +88,18 @@ module.exports = (env, argv) => {
           { from: 'licenses', to: 'licenses' },
           { from: 'THIRD_PARTY_NOTICES.md' },
           { from: 'models', to: 'models' },
+          // onnxruntime-web runtime: CJS wasm bundle (alias + ProvidePlugin target) plus the ESM wasm-loader
+          // siblings and the threaded wasm binaries. The bundle performs a dynamic import of
+          // './ort-wasm-simd-threaded.mjs' relative to its own URL, so the .mjs + .wasm files must be
+          // emitted next to it or Chrome reports Failed to fetch dynamically imported module.
           { from: 'node_modules/onnxruntime-web/dist/ort.wasm.min.js', to: 'ort.wasm.min.js' },
+          { from: 'node_modules/onnxruntime-web/dist/ort.wasm.js', to: 'ort.wasm.js' },
+          { from: 'node_modules/onnxruntime-web/dist/ort.wasm.min.mjs', to: 'ort.wasm.min.mjs' },
+          { from: 'node_modules/onnxruntime-web/dist/ort.wasm.mjs', to: 'ort.wasm.mjs' },
           { from: 'node_modules/onnxruntime-web/dist/ort-wasm-simd-threaded.wasm', to: 'ort-wasm-simd-threaded.wasm' },
           { from: 'node_modules/onnxruntime-web/dist/ort-wasm-simd-threaded.jsep.wasm', to: 'ort-wasm-simd-threaded.jsep.wasm' },
-          { from: 'node_modules/onnxruntime-web/dist/ort.wasm.js', to: 'ort.wasm.js' },
-          { from: 'node_modules/onnxruntime-web/dist/ort.wasm.min.js', to: 'ort.wasm.min.js' },
-        ],
+          { from: 'node_modules/onnxruntime-web/dist/ort-wasm-simd-threaded.mjs', to: 'ort-wasm-simd-threaded.mjs' },
+          { from: 'node_modules/onnxruntime-web/dist/ort-wasm-simd-threaded.jsep.mjs', to: 'ort-wasm-simd-threaded.jsep.mjs' },],
       }),
       new HtmlWebpackPlugin({
         filename: 'popup.html',

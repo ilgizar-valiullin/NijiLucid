@@ -1,4 +1,4 @@
-import type { NijiLucidSettings } from '../types';
+import type { NijiLucidSettings } from '../../types';
 import { getSettings } from './settings';
 import { compileWhitelistRules, type CompiledWhitelistRule } from './whitelist';
 import { createLogger } from './logger';
