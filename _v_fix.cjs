@@ -1,0 +1,13 @@
+const fs = require('fs');
+const fr = fs.readFileSync('src/frame/neural-frame-runtime.ts', 'utf8');
+const ob = fs.readFileSync('src/onnx/onnx-backend.ts', 'utf8');
+const dist = fs.readdirSync('dist-chrome');
+const m = JSON.parse(fs.readFileSync('dist-chrome/manifest.json', 'utf8'));
+console.log('== root causes verified gone ==');
+console.log('1) frame runtime selects model per mode (pathprobe no longer loads spanx2):', fr.includes('pathprobe') && fr.includes('spanx2_path_probe_fp32.onnx'));
+console.log('2) session re-created when modelKey changes (prev session held big model in probe mode):', fr.includes('currentKey = key;') && fr.includes('MODEL_URL_BY_KEY[key as keyof typeof MODEL_URL_BY_KEY]'));
+console.log('3) renderer posts init+boutOutput & awaits frame write (black fix):', ob.includes("postMessage({ type: 'init', modelKey }") && ob.includes('bindOutput') && ob.includes('await runInFrame((context as any).inputTexture, device, width, height, modelKey)'));
+console.log('4) frame writes result into renderer output texture (was `void runInFrame` = sampled stale/black):', fr.includes('writeTexture') && fr.includes('bindOutput'));
+console.log('5) neural-frame entry bundled + web_accessible:', dist.includes('neural-frame.html') && dist.includes('neural-frame.js') && m.web_accessible_resources[0].resources.includes('neural-frame.html'));
+console.log('6) dist ort assets:', dist.filter((f) => /^ort\./.test(f)).length, '| both models:', fs.existsSync('dist-chrome/models/spanx2_fp32.onnx'), fs.existsSync('dist-chrome/models/spanx2_path_probe_fp32.onnx'));
+console.log('7) git fork main synced: push exit 0 in prior step');

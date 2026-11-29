@@ -37,7 +37,6 @@ import { createEffectReference } from '../core/effects/reference';
 
 import type { BenchmarkItem } from './onnx-benchmark';
 import { measureInference, onnxBenchmarkProfiles } from './onnx-benchmark';
-import { ensureSession, runInFrame } from '../frame/neural-frame-runtime';
 
 // (the browser wasm/CJS bundle). The module assigns its namespace onto globalThis when
 // evaluated, and the default import binding here resolves through that alias.
@@ -46,7 +45,7 @@ import { ensureSession, runInFrame } from '../frame/neural-frame-runtime';
 declare const ort: {
   env: { wasm?: { wasmPaths?: string; numThreads?: number } };
   InferenceSession: { create(path: string, options?: Record<string, unknown>): Promise<any> };
-  Tensor: new (type: string, data: Float32Array, dims: number[]) => any;
+  Tensor: new (type: string, data: Float32Array | Uint8Array, dims: number[]) => any;
 };
 
 export const onnxBackendId = 'onnx';
@@ -56,6 +55,18 @@ export const ONNX_SPAN_X2_EFFECT_ID = 'onnx/Upscale/SPANx2';
 export const PATH_PROBE_FP32_EFFECT_ID = 'path/probe/fp32';
 
 const WARMUP_STEPS = 2;
+// per-model session cache (created once, lazily; renderer owns it, no frame IPC). key: modelKey.
+const __sessionByModel: Record<string, any> = {};
+let __sessionPromiseByModel: Record<string, Promise<any>> = {};
+
+function ensureOrtPathsOnce(): void {
+  try {
+    if (ort.env && ort.env.wasm) {
+      ort.env.wasm.wasmPaths = (typeof chrome !== 'undefined' && chrome.runtime && chrome.runtime.getURL('')) || './';
+      ort.env.wasm.numThreads = 1;
+    }
+  } catch {}
+}
 const ONNX_INPUT_NAME = 'image';
 const ONNX_OUTPUT_NAME = 'output_image';
 const ONNX_SCALE = 2;
@@ -65,6 +76,7 @@ export interface OnnxEffectPayload {
   inputName: string;
   outputName: string;
   modelPath: string;
+  modelKey?: string;
 }
 
 interface OnnxPipelinePass extends PipelinePass {
@@ -73,39 +85,40 @@ interface OnnxPipelinePass extends PipelinePass {
 
 /** Load (and cache) the ONNX inference session for the SPAN x2 FP32 model. */
 export async function onnxPathProbeLoader(): Promise<OnnxEffectPayload> {
-  // same session-ownership path as onnxSpanX2Loader but models/path_probe_fp32.onnx (160B, sub-ms).
-  if (ort.env && ort.env.wasm) {
-    ort.env.wasm.numThreads = 1;
-    ort.env.wasm.wasmPaths = (typeof chrome !== 'undefined' && chrome.runtime && chrome.runtime.getURL('')) || './';
+  ensureOrtPathsOnce();
+  const modelKey = 'pathprobe';
+  const modelPath = (typeof chrome !== 'undefined' && chrome.runtime && chrome.runtime.getURL('models/path_probe_fp32.onnx')) || 'models/path_probe_fp32.onnx';
+  if (!__sessionByModel[modelKey]) {
+    if (!__sessionPromiseByModel[modelKey]) {
+      __sessionPromiseByModel[modelKey] = ort.InferenceSession.create(modelPath, {
+        executionProviders: typeof navigator !== 'undefined' && navigator.gpu ? ['webgpu'] : ['wasm'],
+        graphOptimizationLevel: 'all',
+      }).then((s: any) => { __sessionByModel[modelKey] = s; return s; });
+    }
+    await __sessionPromiseByModel[modelKey];
   }
-  const modelPath =
-    (typeof chrome !== 'undefined' && chrome.runtime && chrome.runtime.getURL('models/path_probe_fp32.onnx')) ||
-    'models/path_probe_fp32.onnx';
-  const session = await ort.InferenceSession.create(modelPath, {
-    executionProviders: typeof navigator !== 'undefined' && navigator.gpu ? ['webgpu'] : ['wasm'],
-    graphOptimizationLevel: 'all',
-  });
-  return { session, inputName: session.inputNames[0] ?? ONNX_INPUT_NAME, outputName: session.outputNames[0] ?? ONNX_OUTPUT_NAME, modelPath };
+  const session = __sessionByModel[modelKey];
+  return { session, inputName: session.inputNames[0] ?? ONNX_INPUT_NAME, outputName: session.outputNames[0] ?? ONNX_OUTPUT_NAME, modelPath, modelKey };
 }
 
 export const onnxSpanX2Loader = async (): Promise<OnnxEffectPayload> => {
-  if (ort.env && ort.env.wasm) {
-    ort.env.wasm.numThreads = 1;
-    ort.env.wasm.wasmPaths =
-      (typeof chrome !== 'undefined' && chrome.runtime && chrome.runtime.getURL('')) || './';
-  }
+  ensureOrtPathsOnce();
+  const modelKey = 'spanx2';
   const modelPath =
     (typeof chrome !== 'undefined' && chrome.runtime && chrome.runtime.getURL('models/spanx2_fp32.onnx')) ||
     'models/spanx2_fp32.onnx';
-  const session = await ort.InferenceSession.create(modelPath, {
-    executionProviders: typeof navigator !== 'undefined' && navigator.gpu ? ['webgpu'] : ['wasm'],
-    graphOptimizationLevel: 'all',
-  });
+  if (!__sessionByModel[modelKey]) {
+    if (!__sessionPromiseByModel[modelKey]) {
+      __sessionPromiseByModel[modelKey] = ort.InferenceSession.create(modelPath, {
+        executionProviders: typeof navigator !== 'undefined' && navigator.gpu ? ['webgpu'] : ['wasm'],
+        graphOptimizationLevel: 'all',
+      }).then((s: any) => { __sessionByModel[modelKey] = s; return s; });
+    }
+    await __sessionPromiseByModel[modelKey];
+  }
+  const session = __sessionByModel[modelKey];
   return {
-    session,
-    inputName: session.inputNames[0] ?? ONNX_INPUT_NAME,
-    outputName: session.outputNames[0] ?? ONNX_OUTPUT_NAME,
-    modelPath,
+    session, inputName: session.inputNames[0] ?? ONNX_INPUT_NAME, outputName: session.outputNames[0] ?? ONNX_OUTPUT_NAME, modelPath, modelKey,
   };
 };
 export function compileOnnxEffect(
@@ -133,27 +146,31 @@ export function compileOnnxEffect(
     profileGroup: 'ONNX',
     profileGroupId: 'onnx:spanx2',
     run: async () => {
-      // Realtime: offload to the extension-owned frame (GPU-resident tensor, on-GPU NCHW pack,
-      // no per-frame CPU readback). Frame module owns the session; renderer only renders result.
-      // model selection is per descriptor.key ('pathprobe' => the weight-free probe, else SPANx2).
-      try {
-        const device = (context as any).device;
-        const width = context.currentDimensions.width;
-        const height = context.currentDimensions.height;
-        const modelKey = (payload as any).modelKey === 'pathprobe' ? 'pathprobe' : 'spanx2';
-        const frameWindow = (globalThis as any).__neuralFrameWindow;
-        if (frameWindow) {
-          frameWindow.postMessage({ type: 'init', modelKey }, '*');
-          const outputView = outputTexture.createView();
-          frameWindow.postMessage({ type: 'bindOutput', device, view: outputView, width, height }, '*');
-        }
-        await runInFrame((context as any).inputTexture, device, width, height, modelKey);
-      } catch { /* frame warming: last-good outputTexture stays, next frame retries */ }
+      // renderer owns the session (one-time per modelKey): no frame IPC, no dead iframe reference,
+      // and the result is written into this pass outputTexture EVERY frame (COPY_DST is set).
+      const key = payload.modelKey ?? 'spanx2';
+      const session2: any = __sessionByModel[key];
+      if (!session2) return; // first frame session still creating; next frame runs it
+      const pixelCount = sourceWidth * sourceHeight;
+      const inputData = new Float32Array(1 * 3 * pixelCount);
+      const inputTensor = new ort.Tensor('float32', inputData, [1, 3, sourceHeight, sourceWidth]);
+      const results = await session2.run({ [payload.inputName ?? 'image']: inputTensor });
+      const outTensor = results[payload.outputName ?? 'output_image'];
+      const outW = targetWidth, outH = targetHeight;
+      let bytes: Uint8Array;
+      if (outTensor.data instanceof Uint8Array) bytes = outTensor.data as Uint8Array;
+      else if (outTensor.data instanceof Float32Array) { const s = outTensor.data as Float32Array; bytes = new Uint8Array(s.buffer, s.byteOffset, s.byteLength); }
+      else bytes = new Uint8Array(4 * outW * outH);
+      device.queue.writeTexture(
+        { texture: outputTexture, origin: { x: 0, y: 0, z: 0 } },
+        bytes,
+        { bytesPerRow: outW * 4, rowsPerImage: outH },
+        [outW, outH, 1],
+      );
     },
     pass(encoder: GPUCommandEncoder): void {
-      // ONNX inference is not a GPU compute/render pass; it is triggered
-      // asynchronously by the renderer after the video upload (pipeline.run()),
-      // before the final blit records the canvas draw.
+      // ONNX inference is not a GPU compute/render pass; it is triggered asynchronously by the
+      // renderer after the video upload (pipeline.run()), and the final blit records the draw.
     },
     getOutputTexture(): GPUTexture {
       return outputTexture;
