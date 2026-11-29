@@ -25,15 +25,15 @@ import type {
   EffectDescriptor,
   EffectReference,
   PerformanceTier,
-} from '../../types';
+} from '../types';
 import type {
   AlgorithmBackend,
   BenchmarkProfile,
   CompileEffectContext,
   CompiledEffectNode,
   PipelinePass,
-} from '../../core/effects/backend-types';
-import { createEffectReference } from '../../core/effects/reference';
+} from '../core/effects/backend-types';
+import { createEffectReference } from '../core/effects/reference';
 
 import type { BenchmarkItem } from './onnx-benchmark';
 import { measureInference, onnxBenchmarkProfiles } from './onnx-benchmark';

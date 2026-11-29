@@ -1,4 +1,4 @@
-import type { EnhancementEffect } from '../../types';
+import type { EnhancementEffect } from '../types';
 
 function stableSerialize(value: unknown): string {
   if (value === null || value === undefined) {

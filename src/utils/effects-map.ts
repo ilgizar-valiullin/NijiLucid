@@ -1,5 +1,5 @@
-import type { EffectDescriptor } from '../../types';
-import { listEffectDescriptors } from '../../core/effects/registry';
+import type { EffectDescriptor } from '../types';
+import { listEffectDescriptors } from '../core/effects/registry';
 
 /**
  * 所有可见效果的统一目录。

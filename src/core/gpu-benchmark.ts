@@ -14,9 +14,9 @@ import type {
     GPUBenchmarkResult,
     EnhancementEffect,
     BenchmarkFailureReason,
-} from '../../types';
+} from '../types';
 import { normalizeEffectReference } from './effects/registry';
-import { ONNX_SPAN_X2_EFFECT_ID } from '../../onnx/onnx-backend';
+import { ONNX_SPAN_X2_EFFECT_ID } from '../onnx/onnx-backend';
 import { compileEffectChain } from './effects/chain-compiler';
 import {
     clearGpuResourceCache,

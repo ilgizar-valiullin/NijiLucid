@@ -3,7 +3,7 @@ import type {
   FramePerformanceSnapshot,
   PerformanceMonitorHudPosition,
   PassTimingEntry,
-} from '../../types';
+} from '../types';
 import { createLogger } from '../utils/logger';
 import {
   getPointerRevealCoordinator,

@@ -3,8 +3,8 @@
  * 将旧版 effect 结构迁移到 backend-aware effect references。
  */
 
-import type { CustomMode, EnhancementEffect, LocalSettings, PerformanceTier, SyncedSettings } from '../../types';
-import { normalizeEffectReference } from '../../core/effects/registry';
+import type { CustomMode, EnhancementEffect, LocalSettings, PerformanceTier, SyncedSettings } from '../types';
+import { normalizeEffectReference } from '../core/effects/registry';
 import {
   DEFAULT_RECOMMENDED_PRESET_MODE_ID,
   isKnownEnhancementModeId,
