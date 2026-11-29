@@ -135,17 +135,20 @@ export function compileOnnxEffect(
     run: async () => {
       // Realtime: offload to the extension-owned frame (GPU-resident tensor, on-GPU NCHW pack,
       // no per-frame CPU readback). Frame module owns the session; renderer only renders result.
+      // model selection is per descriptor.key ('pathprobe' => the weight-free probe, else SPANx2).
       try {
-        const inputTexture = (context as any).inputTexture;
         const device = (context as any).device;
         const width = context.currentDimensions.width;
         const height = context.currentDimensions.height;
-        void await runInFrame(inputTexture, device, width, height);
-      } catch {
-        // frame not ready this frame; the renderer's processFrame treats a skipped pass like any
-        // other frame where the plan output is still the last-good outputTexture (renderer already
-        // guards the session death path). Next frame retries.
-      }
+        const modelKey = (payload as any).modelKey === 'pathprobe' ? 'pathprobe' : 'spanx2';
+        const frameWindow = (globalThis as any).__neuralFrameWindow;
+        if (frameWindow) {
+          frameWindow.postMessage({ type: 'init', modelKey }, '*');
+          const outputView = outputTexture.createView();
+          frameWindow.postMessage({ type: 'bindOutput', device, view: outputView, width, height }, '*');
+        }
+        await runInFrame((context as any).inputTexture, device, width, height, modelKey);
+      } catch { /* frame warming: last-good outputTexture stays, next frame retries */ }
     },
     pass(encoder: GPUCommandEncoder): void {
       // ONNX inference is not a GPU compute/render pass; it is triggered
