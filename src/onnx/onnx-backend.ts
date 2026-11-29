@@ -88,7 +88,7 @@ export const onnxSpanX2Loader = async (): Promise<OnnxEffectPayload> => {
   // anyway); wasm is only the fallback for non-WebGPU browsers. wasm/CPU measured at
   // 1.85s/frame at 640x360 (0.5fps) and 7.4s at 1280x720 — see _bench_model.cjs — i.e.
   // 44-450x over the 24fps frame budget, so wasm must never be the realtime default.
-  const providers = typeof navigator !== 'undefined' && navigator.gpu ? ['webgpu'] : ['wasm'];
+  const providers = typeof navigator !== 'undefined' && navigator.gpu ? ['webgpu'] : ['wasm']; // flux parity: webgpu provider primary (ort.webgpu.min.mjs); wasm ESM pair is fallback
   const session = await ort.InferenceSession.create(modelPath, {
     executionProviders: providers,
     graphOptimizationLevel: 'all',
