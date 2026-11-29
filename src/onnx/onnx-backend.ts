@@ -149,7 +149,11 @@ export function compileOnnxEffect(
   const outputTexture = device.createTexture({
     size: [targetWidth, targetHeight, 1],
     format: 'rgba8unorm',
-    usage: GPUTextureUsage.COPY_DST | GPUTextureUsage.TEXTURE_BINDING | GPUTextureUsage.RENDER_ATTACHMENT,
+    usage:
+      GPUTextureUsage.COPY_DST |
+      GPUTextureUsage.COPY_SRC |
+      GPUTextureUsage.TEXTURE_BINDING |
+      GPUTextureUsage.RENDER_ATTACHMENT,
   });
 
   const pipelinePass: OnnxPipelinePass = {

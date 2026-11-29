@@ -324,6 +324,7 @@ export class Renderer {
       usage:
         GPUTextureUsage.TEXTURE_BINDING | // 可以作为着色器输入
         GPUTextureUsage.COPY_DST |        // 可以作为拷贝目的地
+        GPUTextureUsage.COPY_SRC |        // ONNX readback: copyTextureToBuffer(видео-кадр -> MAP_READ)
         GPUTextureUsage.RENDER_ATTACHMENT, // 可以作为渲染目标
     });
 
