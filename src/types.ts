@@ -102,6 +102,12 @@ export interface GPUBenchmarkResult {
   adapterInfo: string;
 }
 
+export interface BenchmarkProfile {
+  id: string;
+  name: string;
+  effects: EffectReference[];
+}
+
 export type BenchmarkRunStatus = 'idle' | 'running' | 'interrupted' | 'completed' | 'failed';
 export type BenchmarkFailureReason = 'crash' | 'timeout' | 'device-lost' | 'validation';
 

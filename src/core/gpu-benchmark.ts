@@ -1,7 +1,13 @@
 /**
- * GPU 性能测试模块
- * 使用真实 Anime4K 效果进行测试
+ * Benchmark tiers resolve to the ONNX SPAN x2 inference pass at several
+ * resolutions instead of the WebGPU shader pipelines.
  */
+export const ONNX_BENCHMARK_RESOLUTIONS: Readonly<Record<PerformanceTier, { width: number; height: number }>> = {
+  performance: { width: 640, height: 360 },
+  balanced: { width: 1280, height: 720 },
+  quality: { width: 1920, height: 1080 },
+  ultra: { width: 2560, height: 1440 },
+};
 
 import type {
     PerformanceTier,

@@ -90,3 +90,11 @@ export interface AlgorithmBackend {
   compileEffect(effect: EffectReference, context: CompileEffectContext): Promise<CompiledEffectNode>;
   getBenchmarkProfiles(): BenchmarkProfile[];
 }
+
+export interface GPUBenchmarkResult {
+  tier: PerformanceTier;
+  scores: Record<PerformanceTier, number>;
+  maxScores: Record<PerformanceTier, number>;
+  timestamp: number;
+  adapterInfo: string;
+}

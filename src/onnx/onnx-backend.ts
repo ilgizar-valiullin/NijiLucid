@@ -1,0 +1,255 @@
+/**
+ * onnxruntime-web backend for NijiLucid — SPAN x2 FP32 super-resolution.
+ *
+ * Replaces the WebGPU shader pipelines (Anime4K / ArtCNN / ACNet / CuNNy /
+ * core) with a single onnxruntime-web inference pass. A small bridge reads the
+ * current RGBA video frame back from a GPU texture, normalizes it to a
+ * float32 NCHW [0..1] tensor, runs the SPAN x2 FP32 ONNX model, and writes the
+ * upscaled result back into an RGBA8 GPU texture. The existing canvas
+ * compositing path (render-composite) draws the result.
+ *
+ * Design goals:
+ *  - No dependency on the Anime4K shader graph / generated WGSL pipelines.
+ *  - Works on browsers without WebGPU: the renderer guards `navigator.gpu`,
+ *    the ONNX pass is simply skipped and frames blit through unchanged.
+ *  - The benchmark suite measures *ONNX inference* latency per resolution tier
+ *    instead of GPU shader pass latency.
+ *
+ * The ONNX model file (models/spanx2_fp32.onnx) is shipped inside the
+ * extension bundle; onnxruntime-web's wasm files are copied from
+ * node_modules/onnxruntime-web/dist into dist-{chrome,firefox} by
+ * webpack.config.js's CopyWebpackPlugin pattern.
+ */
+
+import type { Dimensions, EffectDescriptor, EffectReference, PerformanceTier } from '../types';
+import type { AlgorithmBackend, BenchmarkProfile, CompileEffectContext, CompiledEffectNode, PipelinePass } from '../core/effects/backend-types';
+import { createEffectReference } from '../core/effects/reference';
+import type { GPUBenchmarkResult } from '../types';
+
+import type { BenchmarkItem } from './onnx-benchmark';
+import { measureInference, onnxBenchmarkProfiles } from './onnx-benchmark';
+
+// onnxruntime-web re-exports the onnxruntime-common types from its package.json
+// exports; esbuild-loader (webpack) resolves the CJS bundle at runtime, so we
+// import the module and narrow its shape via typeof casts where the ambient
+// declaration is not picked up.
+declare const ort: {
+  env: { wasm?: { wasmPaths?: string } };
+  InferenceSession: {
+    create(path: string, options?: Record<string, unknown>): Promise<any>;
+  };
+  Tensor: new (type: string, data: Float32Array, dims: number[]) => any;
+};
+
+export const onnxBackendId = 'onnx';
+export const onnxBackendDisplayName = 'ONNX (SPAN x2 FP32)';
+
+export const ONNX_SPAN_X2_EFFECT_ID = 'onnx/Upscale/SPANx2';
+
+const WARMUP_STEPS = 2;
+const ONNX_INPUT_NAME = 'image';
+const ONNX_OUTPUT_NAME = 'output_image';
+const ONNX_SCALE = 2;
+
+export interface OnnxEffectPayload {
+  session: any;
+  inputName: string;
+  outputName: string;
+  modelPath: string;
+}
+
+interface OnnxPipelinePass extends PipelinePass {
+  run(): Promise<void>;
+}
+
+/** Load (and cache) the ONNX inference session for the SPAN x2 FP32 model. */
+export const onnxSpanX2Loader = async (): Promise<OnnxEffectPayload> => {
+  if (ort.env && ort.env.wasm) {
+    ort.env.wasm.wasmPaths = (typeof chrome !== 'undefined' && chrome.runtime && chrome.runtime.getURL('')) || './';
+  }
+  const modelPath =
+    (typeof chrome !== 'undefined' && chrome.runtime && chrome.runtime.getURL('models/spanx2_fp32.onnx')) ||
+    'models/spanx2_fp32.onnx';
+  const session = await ort.InferenceSession.create(modelPath, {
+    executionProviders: ['wasm'],
+    graphOptimizationLevel: 'all',
+  });
+  return {
+    session,
+    inputName: session.inputNames[0] ?? ONNX_INPUT_NAME,
+    outputName: session.outputNames[0] ?? ONNX_OUTPUT_NAME,
+    modelPath,
+  };
+};
+
+function rgbaBytesToNchw(input: Uint8Array, width: number, height: number): Float32Array {
+  const pixelCount = width * height;
+  const output = new Float32Array(1 * 3 * pixelCount);
+  for (let y = 0; y < height; y++) {
+    for (let x = 0; x < width; x++) {
+      const pixelIndex = (y * width + x) * 4;
+      output[0 * pixelCount + y * width + x] = input[pixelIndex] / 255;
+      output[1 * pixelCount + y * width + x] = input[pixelIndex + 1] / 255;
+      output[2 * pixelCount + y * width + x] = input[pixelIndex + 2] / 255;
+    }
+  }
+  return output;
+}
+
+function nchwToRgbaBytes(tensorData: Float32Array, width: number, height: number): Uint8Array {
+  const pixelCount = width * height;
+  const output = new Uint8Array(pixelCount * 4);
+  const clamp = (v: number) => Math.max(0, Math.min(255, Math.round(v * 255)));
+  for (let y = 0; y < height; y++) {
+    for (let x = 0; x < width; x++) {
+      const pixelIndex = (y * width + x) * 4;
+      output[pixelIndex] = clamp(tensorData[0 * pixelCount + y * width + x]);
+      output[pixelIndex + 1] = clamp(tensorData[1 * pixelCount + y * width + x]);
+      output[pixelIndex + 2] = clamp(tensorData[2 * pixelCount + y * width + x]);
+      output[pixelIndex + 3] = 255;
+    }
+  }
+  return output;
+}
+
+export function compileOnnxEffect(
+  payload: OnnxEffectPayload,
+  context: CompileEffectContext,
+): CompiledEffectNode {
+  const { device } = context;
+  const sourceWidth = context.currentDimensions.width;
+  const sourceHeight = context.currentDimensions.height;
+  const targetWidth = Math.max(1, Math.round(sourceWidth * ONNX_SCALE));
+  const targetHeight = Math.max(1, Math.round(sourceHeight * ONNX_SCALE));
+
+  const inputTexture = device.createTexture({
+    size: [sourceWidth, sourceHeight, 1],
+    format: 'rgba8unorm',
+    usage: GPUTextureUsage.COPY_DST | GPUTextureUsage.COPY_SRC | GPUTextureUsage.TEXTURE_BINDING,
+  });
+
+  const outputTexture = device.createTexture({
+    size: [targetWidth, targetHeight, 1],
+    format: 'rgba8unorm',
+    usage: GPUTextureUsage.COPY_DST | GPUTextureUsage.TEXTURE_BINDING | GPUTextureUsage.RENDER_ATTACHMENT,
+  });
+
+  const pipelinePass: OnnxPipelinePass = {
+    profileLabel: 'ONNX SPANx2',
+    profileGroup: 'ONNX',
+    profileGroupId: 'onnx:spanx2',
+    run: async () => {
+      const readbackBuffer = device.createBuffer({
+        size: sourceWidth * sourceHeight * 4,
+        usage: GPUBufferUsage.COPY_DST | GPUBufferUsage.MAP_READ,
+      });
+
+      const commandEncoder = device.createCommandEncoder();
+      commandEncoder.copyTextureToBuffer(
+        { texture: inputTexture, origin: { x: 0, y: 0, z: 0 } },
+        { buffer: readbackBuffer, bytesPerRow: sourceWidth * 4, rowsPerImage: sourceHeight },
+        [sourceWidth, sourceHeight, 1],
+      );
+      device.queue.submit([commandEncoder.finish()]);
+
+      await device.queue.onSubmittedWorkDone();
+      await readbackBuffer.mapAsync(GPUMapMode.READ);
+      const copy = new Uint8Array(readbackBuffer.getMappedRange());
+      const nchw = rgbaBytesToNchw(copy, sourceWidth, sourceHeight);
+      readbackBuffer.unmap();
+
+      const inputTensor = new ort.Tensor('float32', nchw, [1, 3, sourceHeight, sourceWidth]);
+      const results = await payload.session.run({ [payload.inputName]: inputTensor });
+      const outputTensor = results[payload.outputName];
+      const outData = outputTensor.data as Float32Array;
+      const outWidth = outputTensor.dims[outputTensor.dims.length - 1];
+      const outHeight = outputTensor.dims[outputTensor.dims.length - 2];
+      const rgbaBytes = nchwToRgbaBytes(outData, outWidth, outHeight);
+
+      device.queue.writeTexture(
+        { texture: outputTexture },
+        rgbaBytes,
+        { bytesPerRow: outWidth * 4, rowsPerImage: outHeight },
+        [outWidth, outHeight, 1],
+      );
+    },
+    pass(encoder: GPUCommandEncoder): void {
+      // ONNX inference is not a GPU compute/render pass; it is triggered
+      // asynchronously by the renderer bridge between the video upload and the
+      // canvas blit. `pass()` records nothing on the GPU encoder.
+    },
+    getOutputTexture(): GPUTexture {
+      return outputTexture;
+    },
+    destroy(): void {
+      inputTexture.destroy();
+      outputTexture.destroy();
+    },
+  };
+
+  return {
+    pipelines: [pipelinePass],
+    outputTexture,
+    outputDimensions: { width: targetWidth, height: targetHeight },
+    requiredModules: [`${onnxBackendId}:spanx2`],
+    warmupSteps: WARMUP_STEPS,
+  };
+}
+
+const onnxEffectDescriptors: EffectDescriptor[] = [
+  {
+    id: ONNX_SPAN_X2_EFFECT_ID,
+    backendId: onnxBackendId,
+    key: 'spanx2',
+    name: 'SPAN x2 FP32 (ONNX)',
+    category: 'upscale',
+    dimensionBehavior: { kind: 'scale', scale: ONNX_SCALE },
+    supportsVideoRealtime: true,
+  },
+];
+
+export const onnxBackend: AlgorithmBackend = {
+  backendId: onnxBackendId,
+  listEffects() {
+    return onnxEffectDescriptors;
+  },
+  resolvePreset(_modeId: string, _tier: PerformanceTier): EffectReference[] {
+    return [createEffectReference(onnxEffectDescriptors[0])];
+  },
+  async compileEffect(effect, context) {
+    const descriptor = onnxEffectDescriptors.find(d => d.key === effect.key);
+    if (!descriptor) {
+      throw new Error(`Unsupported ${onnxBackendDisplayName} effect: ${effect.key}`);
+    }
+    const payload = await onnxSpanX2Loader();
+    return compileOnnxEffect(payload, context);
+  },
+  getBenchmarkProfiles() {
+    return onnxBenchmarkProfiles(onnxEffectDescriptors[0]);
+  },
+};
+
+export function buildOnnxBenchmarkItem(
+  tier: PerformanceTier,
+  resolution: { width: number; height: number },
+  session: any,
+  inputName: string,
+  _outputName: string,
+): BenchmarkItem {
+  const label = `${tier} ${resolution.width}x${resolution.height}`;
+  return {
+    id: `benchmark-${tier}`,
+    name: label,
+    run: async () => {
+      const inputNchw = new Float32Array(1 * 3 * resolution.height * resolution.width);
+      const tensor = new ort.Tensor('float32', inputNchw, [1, 3, resolution.height, resolution.width]);
+      const { avgTimeMs, maxTimeMs } = await measureInference(
+        async () => {
+          await session.run({ [inputName]: tensor });
+        },
+        { warmupRuns: 1, timedRuns: 4 },
+      );
+      return { avgTimeMs, maxTimeMs };
+    },
+  };
+}

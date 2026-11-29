@@ -81,6 +81,12 @@ module.exports = (env, argv) => {
           { from: 'LICENSE' },
           { from: 'licenses', to: 'licenses' },
           { from: 'THIRD_PARTY_NOTICES.md' },
+          { from: 'models', to: 'models' },
+          { from: 'node_modules/onnxruntime-web/dist/ort-wasm-simd-threaded.wasm', to: 'ort-wasm-simd-threaded.wasm' },
+          { from: 'node_modules/onnxruntime-web/dist/ort-wasm-simd-threaded.jsep.wasm', to: 'ort-wasm-simd-threaded.jsep.wasm' },
+          { from: 'node_modules/onnxruntime-web/dist/ort.js', to: 'ort.js' },
+          { from: 'node_modules/onnxruntime-web/dist/ort.wasm.js', to: 'ort.wasm.js' },
+          { from: 'node_modules/onnxruntime-web/dist/ort.wasm.min.js', to: 'ort.wasm.min.js' },
         ],
       }),
       new HtmlWebpackPlugin({

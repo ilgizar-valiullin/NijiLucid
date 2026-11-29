@@ -84,5 +84,8 @@
     "esbuild@0.28.2": true,
     "core-js": false,
     "fsevents": false
+  },
+  "dependencies": {
+    "onnxruntime-web": "^1.21.0"
   }
 }

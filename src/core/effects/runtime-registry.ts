@@ -6,6 +6,7 @@ const runtimeBackendLoaders: Record<string, () => Promise<AlgorithmBackend>> = {
   acnet: async () => (await import('../../engines/acnet/backend')).acnetBackend,
   cunny: async () => (await import('../../engines/cunny/backend')).cunnyBackend,
   core: async () => (await import('../../engines/core/backend')).coreBackend,
+  onnx: async () => (await import('../../onnx/onnx-backend')).onnxBackend,
 };
 
 const runtimeBackendCache = new Map<string, Promise<AlgorithmBackend>>();
