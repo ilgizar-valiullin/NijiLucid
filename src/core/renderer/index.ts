@@ -754,6 +754,13 @@ export class Renderer {
         await upload;
       }
       const uploadMs = performance.now() - uploadStartedAt;
+
+      // Async per-frame passes (ONNX inference must write outputTexture before encode).
+      for (const pipeline of this.pipelines) {
+        if (typeof pipeline.run === 'function') {
+          await pipeline.run();
+        }
+      }
       profiler?.addInstantEntry('Upload', 'Upload', uploadMs);
 
       const encodeStartedAt = performance.now();

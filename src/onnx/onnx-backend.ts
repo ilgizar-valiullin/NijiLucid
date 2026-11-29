@@ -96,6 +96,16 @@ export const onnxSpanX2Loader = async (): Promise<OnnxEffectPayload> => {
   };
 };
 
+
+function halfToFloat(h: number): number {
+  const sign = (h & 0x8000) !== 0 ? -1 : 1;
+  const exp = (h >> 10) & 0x1f;
+  const mant = h & 0x3ff;
+  if (exp === 0) return sign * Math.pow(2, -14) * (mant / 0x400);
+  if (exp === 31) return mant !== 0 ? NaN : sign * Infinity;
+  return sign * Math.pow(2, exp - 15) * (1 + mant / 0x400);
+}
+
 function rgbaBytesToNchw(input: Uint8Array, width: number, height: number): Float32Array {
   const pixelCount = width * height;
   const output = new Float32Array(1 * 3 * pixelCount);
@@ -130,17 +140,11 @@ export function compileOnnxEffect(
   payload: OnnxEffectPayload,
   context: CompileEffectContext,
 ): CompiledEffectNode {
-  const { device } = context;
+  const { device, inputTexture } = context;
   const sourceWidth = context.currentDimensions.width;
   const sourceHeight = context.currentDimensions.height;
   const targetWidth = Math.max(1, Math.round(sourceWidth * ONNX_SCALE));
   const targetHeight = Math.max(1, Math.round(sourceHeight * ONNX_SCALE));
-
-  const inputTexture = device.createTexture({
-    size: [sourceWidth, sourceHeight, 1],
-    format: 'rgba8unorm',
-    usage: GPUTextureUsage.COPY_DST | GPUTextureUsage.COPY_SRC | GPUTextureUsage.TEXTURE_BINDING,
-  });
 
   const outputTexture = device.createTexture({
     size: [targetWidth, targetHeight, 1],
@@ -153,15 +157,18 @@ export function compileOnnxEffect(
     profileGroup: 'ONNX',
     profileGroupId: 'onnx:spanx2',
     run: async () => {
+      // Read the ACTUAL chain input texture (the renderer's video-frame upload,
+      // rgba16float) instead of a blank private rgba8 texture. rgba16float -> f32
+      // decode in JS so the wasm tensor is populated with the real frame.
       const readbackBuffer = device.createBuffer({
-        size: sourceWidth * sourceHeight * 4,
+        size: sourceWidth * sourceHeight * 8,
         usage: GPUBufferUsage.COPY_DST | GPUBufferUsage.MAP_READ,
       });
 
       const commandEncoder = device.createCommandEncoder();
       commandEncoder.copyTextureToBuffer(
         { texture: inputTexture, origin: { x: 0, y: 0, z: 0 } },
-        { buffer: readbackBuffer, bytesPerRow: sourceWidth * 4, rowsPerImage: sourceHeight },
+        { buffer: readbackBuffer, bytesPerRow: sourceWidth * 8, rowsPerImage: sourceHeight },
         [sourceWidth, sourceHeight, 1],
       );
       device.queue.submit([commandEncoder.finish()]);
@@ -169,7 +176,21 @@ export function compileOnnxEffect(
       await device.queue.onSubmittedWorkDone();
       await readbackBuffer.mapAsync(GPUMapMode.READ);
       const copy = new Uint8Array(readbackBuffer.getMappedRange());
-      const nchw = rgbaBytesToNchw(copy, sourceWidth, sourceHeight);
+      const view = new DataView(copy.buffer);
+      const pixelCount = sourceWidth * sourceHeight;
+      const nchw = new Float32Array(1 * 3 * pixelCount);
+      for (let y = 0; y < sourceHeight; y++) {
+        for (let x = 0; x < sourceWidth; x++) {
+          const pixelIndex = y * sourceWidth + x;
+          const byteOffset = pixelIndex * 8;
+          const rHalf = view.getUint16(byteOffset, true);
+          const gHalf = view.getUint16(byteOffset + 2, true);
+          const bHalf = view.getUint16(byteOffset + 4, true);
+          nchw[0 * pixelCount + pixelIndex] = halfToFloat(rHalf);
+          nchw[1 * pixelCount + pixelIndex] = halfToFloat(gHalf);
+          nchw[2 * pixelCount + pixelIndex] = halfToFloat(bHalf);
+        }
+      }
       readbackBuffer.unmap();
 
       const inputTensor = new ort.Tensor('float32', nchw, [1, 3, sourceHeight, sourceWidth]);
@@ -189,14 +210,13 @@ export function compileOnnxEffect(
     },
     pass(encoder: GPUCommandEncoder): void {
       // ONNX inference is not a GPU compute/render pass; it is triggered
-      // asynchronously by the renderer bridge between the video upload and the
-      // canvas blit. `pass()` records nothing on the GPU encoder.
+      // asynchronously by the renderer after the video upload (pipeline.run()),
+      // before the final blit records the canvas draw.
     },
     getOutputTexture(): GPUTexture {
       return outputTexture;
     },
     destroy(): void {
-      inputTexture.destroy();
       outputTexture.destroy();
     },
   };

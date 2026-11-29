@@ -3,6 +3,8 @@ import type { GpuCapabilities } from '../gpu-capabilities';
 import type { OptimizationFeatureFlags } from '../optimization-flags';
 
 export interface PipelinePass {
+  /** Optional async frame step (ONNX inference) run after upload, before encode. */
+  run?(): Promise<void>;
   updateParam?(param: string, value: any): void;
   readonly profileLabel?: string;
   profileGroup?: string;
