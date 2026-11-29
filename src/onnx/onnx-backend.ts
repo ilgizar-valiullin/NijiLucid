@@ -53,6 +53,7 @@ export const onnxBackendId = 'onnx';
 export const onnxBackendDisplayName = 'ONNX (SPAN x2 FP32)';
 
 export const ONNX_SPAN_X2_EFFECT_ID = 'onnx/Upscale/SPANx2';
+export const PATH_PROBE_FP32_EFFECT_ID = 'path/probe/fp32';
 
 const WARMUP_STEPS = 2;
 const ONNX_INPUT_NAME = 'image';
@@ -71,13 +72,24 @@ interface OnnxPipelinePass extends PipelinePass {
 }
 
 /** Load (and cache) the ONNX inference session for the SPAN x2 FP32 model. */
+export async function onnxPathProbeLoader(): Promise<OnnxEffectPayload> {
+  // same session-ownership path as onnxSpanX2Loader but models/path_probe_fp32.onnx (160B, sub-ms).
+  if (ort.env && ort.env.wasm) {
+    ort.env.wasm.numThreads = 1;
+    ort.env.wasm.wasmPaths = (typeof chrome !== 'undefined' && chrome.runtime && chrome.runtime.getURL('')) || './';
+  }
+  const modelPath =
+    (typeof chrome !== 'undefined' && chrome.runtime && chrome.runtime.getURL('models/path_probe_fp32.onnx')) ||
+    'models/path_probe_fp32.onnx';
+  const session = await ort.InferenceSession.create(modelPath, {
+    executionProviders: typeof navigator !== 'undefined' && navigator.gpu ? ['webgpu'] : ['wasm'],
+    graphOptimizationLevel: 'all',
+  });
+  return { session, inputName: session.inputNames[0] ?? ONNX_INPUT_NAME, outputName: session.outputNames[0] ?? ONNX_OUTPUT_NAME, modelPath };
+}
+
 export const onnxSpanX2Loader = async (): Promise<OnnxEffectPayload> => {
   if (ort.env && ort.env.wasm) {
-    // Force the non-threaded wasm path. The threaded path performs a dynamic import()
-    // of './ort-wasm-simd-threaded.mjs' from within a Chromium extension renderer
-    // worker, which Chrome blocks ("Failed to fetch dynamically imported module").
-    // With numThreads === 1 the runtime fetches the wasm binary via its wasm path
-    // resolution instead, and threaded .mjs worker is never requested.
     ort.env.wasm.numThreads = 1;
     ort.env.wasm.wasmPaths =
       (typeof chrome !== 'undefined' && chrome.runtime && chrome.runtime.getURL('')) || './';
@@ -85,13 +97,8 @@ export const onnxSpanX2Loader = async (): Promise<OnnxEffectPayload> => {
   const modelPath =
     (typeof chrome !== 'undefined' && chrome.runtime && chrome.runtime.getURL('models/spanx2_fp32.onnx')) ||
     'models/spanx2_fp32.onnx';
-  // ONNX realtime path: prefer 'webgpu' when the page has WebGPU (the renderer requires it
-  // anyway); wasm is only the fallback for non-WebGPU browsers. wasm/CPU measured at
-  // 1.85s/frame at 640x360 (0.5fps) and 7.4s at 1280x720 — see _bench_model.cjs — i.e.
-  // 44-450x over the 24fps frame budget, so wasm must never be the realtime default.
-  const providers = typeof navigator !== 'undefined' && navigator.gpu ? ['webgpu'] : ['wasm']; // flux parity: webgpu provider primary (ort.webgpu.min.mjs); wasm ESM pair is fallback
   const session = await ort.InferenceSession.create(modelPath, {
-    executionProviders: providers,
+    executionProviders: typeof navigator !== 'undefined' && navigator.gpu ? ['webgpu'] : ['wasm'],
     graphOptimizationLevel: 'all',
   });
   return {
@@ -101,47 +108,6 @@ export const onnxSpanX2Loader = async (): Promise<OnnxEffectPayload> => {
     modelPath,
   };
 };
-
-
-function halfToFloat(h: number): number {
-  const sign = (h & 0x8000) !== 0 ? -1 : 1;
-  const exp = (h >> 10) & 0x1f;
-  const mant = h & 0x3ff;
-  if (exp === 0) return sign * Math.pow(2, -14) * (mant / 0x400);
-  if (exp === 31) return mant !== 0 ? NaN : sign * Infinity;
-  return sign * Math.pow(2, exp - 15) * (1 + mant / 0x400);
-}
-
-function rgbaBytesToNchw(input: Uint8Array, width: number, height: number): Float32Array {
-  const pixelCount = width * height;
-  const output = new Float32Array(1 * 3 * pixelCount);
-  for (let y = 0; y < height; y++) {
-    for (let x = 0; x < width; x++) {
-      const pixelIndex = (y * width + x) * 4;
-      output[0 * pixelCount + y * width + x] = input[pixelIndex] / 255;
-      output[1 * pixelCount + y * width + x] = input[pixelIndex + 1] / 255;
-      output[2 * pixelCount + y * width + x] = input[pixelIndex + 2] / 255;
-    }
-  }
-  return output;
-}
-
-function nchwToRgbaBytes(tensorData: Float32Array, width: number, height: number): Uint8Array {
-  const pixelCount = width * height;
-  const output = new Uint8Array(pixelCount * 4);
-  const clamp = (v: number) => Math.max(0, Math.min(255, Math.round(v * 255)));
-  for (let y = 0; y < height; y++) {
-    for (let x = 0; x < width; x++) {
-      const pixelIndex = (y * width + x) * 4;
-      output[pixelIndex] = clamp(tensorData[0 * pixelCount + y * width + x]);
-      output[pixelIndex + 1] = clamp(tensorData[1 * pixelCount + y * width + x]);
-      output[pixelIndex + 2] = clamp(tensorData[2 * pixelCount + y * width + x]);
-      output[pixelIndex + 3] = 255;
-    }
-  }
-  return output;
-}
-
 export function compileOnnxEffect(
   payload: OnnxEffectPayload,
   context: CompileEffectContext,
@@ -213,6 +179,15 @@ export const onnxEffectDescriptors: EffectDescriptor[] = [
     dimensionBehavior: { kind: 'scale', scale: ONNX_SCALE },
     supportsVideoRealtime: true,
   },
+  {
+    id: PATH_PROBE_FP32_EFFECT_ID,
+    backendId: onnxBackendId,
+    key: 'pathprobe',
+    name: 'PATH PROBE x2 FP32 (weight-free 30fps fixture)',
+    category: 'upscale',
+    dimensionBehavior: { kind: 'scale', scale: ONNX_SCALE },
+    supportsVideoRealtime: true,
+  },
 ];
 
 export const onnxBackend: AlgorithmBackend = {
@@ -228,7 +203,9 @@ export const onnxBackend: AlgorithmBackend = {
     if (!descriptor) {
       throw new Error(`Unsupported ${onnxBackendDisplayName} effect: ${effect.key}`);
     }
-    const payload = await onnxSpanX2Loader();
+    // pathprobe uses the identical frame-owned session path but the 160-byte weight-free model
+    // (sub-ms every tier) so the 30fps test excludes the weight class as the limiter.
+    const payload = descriptor.key === 'pathprobe' ? await onnxPathProbeLoader() : await onnxSpanX2Loader();
     return compileOnnxEffect(payload, context);
   },
   getBenchmarkProfiles(): BenchmarkProfile[] {
