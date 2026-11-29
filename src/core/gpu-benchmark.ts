@@ -16,6 +16,7 @@ import type {
     BenchmarkFailureReason,
 } from '../types';
 import { normalizeEffectReference } from './effects/registry';
+import { ONNX_SPAN_X2_EFFECT_ID } from '../onnx/onnx-backend';
 import { compileEffectChain } from './effects/chain-compiler';
 import {
     clearGpuResourceCache,
@@ -37,10 +38,10 @@ const TARGET_FRAME_TIME_24FPS = 1000 / 24; // 约 41.67ms
 const logger = createLogger('gpu-benchmark');
 
 export const BENCHMARK_EFFECT_IDS: Readonly<Record<PerformanceTier, string>> = {
-    performance: 'acnet/Upscale/ARNet/F8B8_BOX_HDN',
-    balanced: 'acnet/Upscale/ARNet/F8B16_BOX_HDN',
-    quality: 'acnet/Upscale/ARNet/F8B32_BOX_HDN',
-    ultra: 'acnet/Upscale/ARNet/F8B64_BOX_HDN',
+  performance: ONNX_SPAN_X2_EFFECT_ID,
+  balanced: ONNX_SPAN_X2_EFFECT_ID,
+  quality: ONNX_SPAN_X2_EFFECT_ID,
+  ultra: ONNX_SPAN_X2_EFFECT_ID,
 };
 
 export function getBenchmarkEffects(tier: PerformanceTier): EnhancementEffect[] {
