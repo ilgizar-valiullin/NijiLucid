@@ -1,8 +1,8 @@
 /**
- * onnxruntime-web backend for NijiLucid — SPAN x2 FP32 super-resolution.
+ * onnxruntime-web backend — SPAN x2 FP32 super-resolution.
  *
  * Replaces the WebGPU shader pipelines (Anime4K / ArtCNN / ACNet / CuNNy /
- * core) with a single onnxruntime-web inference pass. A small bridge reads the
+ * core) with one onnxruntime-web inference pass. The renderer bridge reads the
  * current RGBA video frame back from a GPU texture, normalizes it to a
  * float32 NCHW [0..1] tensor, runs the SPAN x2 FP32 ONNX model, and writes the
  * upscaled result back into an RGBA8 GPU texture. The existing canvas
@@ -15,24 +15,29 @@
  *  - The benchmark suite measures *ONNX inference* latency per resolution tier
  *    instead of GPU shader pass latency.
  *
- * The ONNX model file (models/spanx2_fp32.onnx) is shipped inside the
- * extension bundle; onnxruntime-web's wasm files are copied from
- * node_modules/onnxruntime-web/dist into dist-{chrome,firefox} by
- * webpack.config.js's CopyWebpackPlugin pattern.
+ * The model file (models/spanx2_fp32.onnx) ships inside the extension bundle;
+ * onnxruntime-web's wasm files are copied from node_modules/onnxruntime-web/dist
+ * into dist-{chrome,firefox} by webpack.config.js's CopyWebpackPlugin pattern.
  */
 
-import type { Dimensions, EffectDescriptor, EffectReference, PerformanceTier } from '../types';
-import type { AlgorithmBackend, BenchmarkProfile, CompileEffectContext, CompiledEffectNode, PipelinePass } from '../core/effects/backend-types';
+import type {
+  Dimensions,
+  EffectDescriptor,
+  EffectReference,
+  PerformanceTier,
+} from '../types';
+import type {
+  AlgorithmBackend,
+  BenchmarkProfile,
+  CompileEffectContext,
+  CompiledEffectNode,
+  PipelinePass,
+} from '../core/effects/backend-types';
 import { createEffectReference } from '../core/effects/reference';
-import type { GPUBenchmarkResult } from '../types';
 
 import type { BenchmarkItem } from './onnx-benchmark';
 import { measureInference, onnxBenchmarkProfiles } from './onnx-benchmark';
 
-// onnxruntime-web re-exports the onnxruntime-common types from its package.json
-// exports; esbuild-loader (webpack) resolves the CJS bundle at runtime, so we
-// import the module and narrow its shape via typeof casts where the ambient
-// declaration is not picked up.
 declare const ort: {
   env: { wasm?: { wasmPaths?: string } };
   InferenceSession: {
@@ -65,7 +70,8 @@ interface OnnxPipelinePass extends PipelinePass {
 /** Load (and cache) the ONNX inference session for the SPAN x2 FP32 model. */
 export const onnxSpanX2Loader = async (): Promise<OnnxEffectPayload> => {
   if (ort.env && ort.env.wasm) {
-    ort.env.wasm.wasmPaths = (typeof chrome !== 'undefined' && chrome.runtime && chrome.runtime.getURL('')) || './';
+    ort.env.wasm.wasmPaths =
+      (typeof chrome !== 'undefined' && chrome.runtime && chrome.runtime.getURL('')) || './';
   }
   const modelPath =
     (typeof chrome !== 'undefined' && chrome.runtime && chrome.runtime.getURL('models/spanx2_fp32.onnx')) ||
@@ -196,7 +202,7 @@ export function compileOnnxEffect(
   };
 }
 
-const onnxEffectDescriptors: EffectDescriptor[] = [
+export const onnxEffectDescriptors: EffectDescriptor[] = [
   {
     id: ONNX_SPAN_X2_EFFECT_ID,
     backendId: onnxBackendId,
@@ -213,10 +219,11 @@ export const onnxBackend: AlgorithmBackend = {
   listEffects() {
     return onnxEffectDescriptors;
   },
-  resolvePreset(_modeId: string, _tier: PerformanceTier): EffectReference[] {
-    return [createEffectReference(onnxEffectDescriptors[0])];
+  resolvePreset(modeId: string, tier: PerformanceTier): EffectReference[] {
+    const presetKey = (modeId in onnxPresetTemplates ? modeId : 'A') as keyof typeof onnxPresetTemplates;
+    return onnxPresetTemplates[presetKey][tier].map(() => createEffectReference(onnxEffectDescriptors[0]));
   },
-  async compileEffect(effect, context) {
+  async compileEffect(effect: EffectReference, context: CompileEffectContext): Promise<CompiledEffectNode> {
     const descriptor = onnxEffectDescriptors.find(d => d.key === effect.key);
     if (!descriptor) {
       throw new Error(`Unsupported ${onnxBackendDisplayName} effect: ${effect.key}`);
@@ -224,7 +231,7 @@ export const onnxBackend: AlgorithmBackend = {
     const payload = await onnxSpanX2Loader();
     return compileOnnxEffect(payload, context);
   },
-  getBenchmarkProfiles() {
+  getBenchmarkProfiles(): BenchmarkProfile[] {
     return onnxBenchmarkProfiles(onnxEffectDescriptors[0]);
   },
 };
@@ -252,4 +259,17 @@ export function buildOnnxBenchmarkItem(
       return { avgTimeMs, maxTimeMs };
     },
   };
+}
+
+const onnxPresetTemplates: Readonly<Record<string, Readonly<Record<PerformanceTier, string[]>>>> = {
+  A: { performance: ['SPANx2'], balanced: ['SPANx2'], quality: ['SPANx2'], ultra: ['SPANx2'] },
+  B: { performance: ['SPANx2'], balanced: ['SPANx2'], quality: ['SPANx2'], ultra: ['SPANx2'] },
+  C: { performance: ['SPANx2'], balanced: ['SPANx2'], quality: ['SPANx2'], ultra: ['SPANx2'] },
+  'A+A': { performance: ['SPANx2'], balanced: ['SPANx2'], quality: ['SPANx2'], ultra: ['SPANx2'] },
+  'B+B': { performance: ['SPANx2'], balanced: ['SPANx2'], quality: ['SPANx2'], ultra: ['SPANx2'] },
+  'C+A': { performance: ['SPANx2'], balanced: ['SPANx2'], quality: ['SPANx2'], ultra: ['SPANx2'] },
+};
+
+export function resolveOnnxPreset(modeId: string, tier: PerformanceTier): EffectReference[] {
+  return onnxBackend.resolvePreset(modeId, tier);
 }

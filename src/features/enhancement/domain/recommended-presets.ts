@@ -17,13 +17,18 @@ export const PERFORMANCE_TIERS: readonly PerformanceTier[] = [
 
 export const DEFAULT_RECOMMENDED_PRESET_MODE_ID = 'recommended-detail-preserving' as const;
 
+/**
+ * Recommended preset modes now all resolve to the single ONNX SPAN x2 effect.
+ * The labels are kept only for backward-compatible UI display; effectFamily is
+ * informational.
+ */
 export const RECOMMENDED_PRESET_MODES: readonly RecommendedPresetMode[] = [
   {
     id: 'recommended-detail-preserving',
     presetId: 'detail-preserving',
     name: 'Detail Preserving',
     nameKey: 'recommendedDetailPreserving',
-    effectFamily: 'CuNNy',
+    effectFamily: 'ONNX SPANx2',
     isBuiltIn: true,
     isRecommended: true,
   },
@@ -32,7 +37,7 @@ export const RECOMMENDED_PRESET_MODES: readonly RecommendedPresetMode[] = [
     presetId: 'compression-cleanup',
     name: 'Compression Cleanup',
     nameKey: 'recommendedCompressionCleanup',
-    effectFamily: 'ARNet',
+    effectFamily: 'ONNX SPANx2',
     isBuiltIn: true,
     isRecommended: true,
   },
@@ -41,30 +46,31 @@ export const RECOMMENDED_PRESET_MODES: readonly RecommendedPresetMode[] = [
     presetId: 'soft-style',
     name: 'Soft Style',
     nameKey: 'recommendedSoftStyle',
-    effectFamily: 'ArtCNN',
+    effectFamily: 'ONNX SPANx2',
     isBuiltIn: true,
     isRecommended: true,
   },
 ];
 
+/** Every tier resolves to the single onnx SPAN x2 effect ID. */
 export const RECOMMENDED_PRESET_MATRIX: Readonly<Record<RecommendedPresetId, Readonly<Record<PerformanceTier, string>>>> = {
   'detail-preserving': {
-    performance: 'cunny/Upscale/DS/Faster',
-    balanced: 'cunny/Upscale/DS/4x16',
-    quality: 'cunny/Upscale/DS/4x32',
-    ultra: 'cunny/Upscale/DS/8x32',
+    performance: 'onnx/Upscale/SPANx2',
+    balanced: 'onnx/Upscale/SPANx2',
+    quality: 'onnx/Upscale/SPANx2',
+    ultra: 'onnx/Upscale/SPANx2',
   },
   'compression-cleanup': {
-    performance: 'acnet/Upscale/ARNet/F8B8_BOX_HDN',
-    balanced: 'acnet/Upscale/ARNet/F8B16_BOX_HDN',
-    quality: 'acnet/Upscale/ARNet/F8B32_BOX_HDN',
-    ultra: 'acnet/Upscale/ARNet/F8B64_BOX_HDN',
+    performance: 'onnx/Upscale/SPANx2',
+    balanced: 'onnx/Upscale/SPANx2',
+    quality: 'onnx/Upscale/SPANx2',
+    ultra: 'onnx/Upscale/SPANx2',
   },
   'soft-style': {
-    performance: 'artcnn/Upscale/C4F16_DS',
-    balanced: 'artcnn/Upscale/C4F16_DS',
-    quality: 'artcnn/Upscale/C4F32_DS',
-    ultra: 'artcnn/Upscale/C4F32_DS',
+    performance: 'onnx/Upscale/SPANx2',
+    balanced: 'onnx/Upscale/SPANx2',
+    quality: 'onnx/Upscale/SPANx2',
+    ultra: 'onnx/Upscale/SPANx2',
   },
 };
 
@@ -139,7 +145,9 @@ export function resolveRecommendedPresetEffects(
   resolutionContext?: RecommendedPresetResolutionContext,
 ): EnhancementEffect[] {
   const effectId = getRecommendedPresetEffectId(presetId, tier);
-  const stageCount = resolveRecommendedPresetStageCount(resolutionContext);
+  // SPAN x2 is a single x2 stage; remaining stage count is clamped to 1 for
+  // the ONNX backend (no shader multi-stage cascade exists anymore).
+  const stageCount = 1;
 
   return Array.from({ length: stageCount }, () => {
     const effect = normalizeEffectReference({ id: effectId });

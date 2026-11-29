@@ -1,9 +1,13 @@
-import type { Anime4KPresetId, EnhancementEffect, PerformanceTier } from '../../types';
-import { resolvePresetEffects } from '../../core/effects/registry';
+// Anime4K preset resolver superseded by the ONNX preset resolver.
+import { resolveOnnxPreset } from '../../onnx/onnx-registry';
+import type { PerformanceTier } from '../../types';
 
-export function resolveAnime4kPresetEffectChain(
-  presetId: Anime4KPresetId,
-  tier: PerformanceTier,
-): EnhancementEffect[] {
-  return resolvePresetEffects('anime4k', presetId, tier);
+// Alias kept for the verify/browser harness (old test symbol).
+export function resolveAnime4kPresetEffectChain(modeId: string, tier: PerformanceTier) {
+  return resolveOnnxPreset(modeId, tier);
+}
+
+// Canonical preset resolver used by the UI.
+export function resolveAnime4kPreset(modeId: string, tier: PerformanceTier) {
+  return resolveOnnxPreset(modeId, tier);
 }

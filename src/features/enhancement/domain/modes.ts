@@ -17,12 +17,12 @@ import {
 import type { RecommendedPresetResolutionContext } from './recommended-presets';
 
 export const BUILTIN_MODES: BuiltInMode[] = [
-  { id: 'builtin-mode-a', baseMode: 'A', name: 'Mode A', backendId: 'anime4k', presetKey: 'A', isBuiltIn: true },
-  { id: 'builtin-mode-b', baseMode: 'B', name: 'Mode B', backendId: 'anime4k', presetKey: 'B', isBuiltIn: true },
-  { id: 'builtin-mode-c', baseMode: 'C', name: 'Mode C', backendId: 'anime4k', presetKey: 'C', isBuiltIn: true },
-  { id: 'builtin-mode-aa', baseMode: 'A+A', name: 'Mode A+A', backendId: 'anime4k', presetKey: 'A+A', isBuiltIn: true },
-  { id: 'builtin-mode-bb', baseMode: 'B+B', name: 'Mode B+B', backendId: 'anime4k', presetKey: 'B+B', isBuiltIn: true },
-  { id: 'builtin-mode-ca', baseMode: 'C+A', name: 'Mode C+A', backendId: 'anime4k', presetKey: 'C+A', isBuiltIn: true },
+  { id: 'builtin-mode-a', baseMode: 'A', name: 'Mode A', backendId: 'onnx', presetKey: 'A', isBuiltIn: true },
+  { id: 'builtin-mode-b', baseMode: 'B', name: 'Mode B', backendId: 'onnx', presetKey: 'B', isBuiltIn: true },
+  { id: 'builtin-mode-c', baseMode: 'C', name: 'Mode C', backendId: 'onnx', presetKey: 'C', isBuiltIn: true },
+  { id: 'builtin-mode-aa', baseMode: 'A+A', name: 'Mode A+A', backendId: 'onnx', presetKey: 'A+A', isBuiltIn: true },
+  { id: 'builtin-mode-bb', baseMode: 'B+B', name: 'Mode B+B', backendId: 'onnx', presetKey: 'B+B', isBuiltIn: true },
+  { id: 'builtin-mode-ca', baseMode: 'C+A', name: 'Mode C+A', backendId: 'onnx', presetKey: 'C+A', isBuiltIn: true },
 ];
 
 export function synchronizeEffectsForCustomModes(modes: CustomMode[]): CustomMode[] {

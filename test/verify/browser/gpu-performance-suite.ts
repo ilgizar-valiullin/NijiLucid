@@ -10,7 +10,7 @@ import { RenderCompositePass } from '../../../src/core/gpu-passes/render-composi
 import { DepthToSpacePass } from '../../../src/core/gpu-passes/depth-to-space-pass';
 import { createEffectReference } from '../../../src/core/effects/reference';
 import { getEffectDescriptorById } from '../../../src/core/effects/registry';
-import { resolveAnime4kPresetEffectChain } from '../../../src/engines/anime4k/preset-resolver';
+import { resolveAnime4kPresetEffectChain as resolveAnime4kPresetEffectChain } from '../../../src/engines/anime4k/preset-resolver';
 import {
   resolveOptimizationFeatureFlags,
   type OptimizationFeatureFlags,

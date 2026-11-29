@@ -2,7 +2,7 @@ import type { Dimensions, EffectReference } from '../../types';
 import type { CompiledEffectPlan, PipelinePass, TerminalTextureTarget } from './backend-types';
 import { getEffectDescriptor } from './registry';
 import { getRuntimeBackend } from './runtime-registry';
-import { internalResizeEffectReference } from '../../engines/core/catalog';
+import { internalResizeEffectReference } from './registry';
 import { getTextureAllocationInfo } from '../texture-pool';
 import type { GpuCapabilities } from '../gpu-capabilities';
 import {

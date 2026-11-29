@@ -1,10 +1,4 @@
-import type {
-  NijiLucidSettings,
-  CustomMode,
-  EnhancementEffect,
-  EnhancementMode,
-  PerformanceTier,
-} from '../../../types';
+import type { CustomMode, EffectDescriptor, EnhancementEffect, EnhancementMode, NijiLucidSettings, PerformanceTier } from '../../../types';
 import {
   buildEnhancementModes,
   DEFAULT_RECOMMENDED_PRESET_MODE_ID,
@@ -396,8 +390,8 @@ export function createModesSection(deps: ModesSectionDeps): ModesSectionControll
       const modeEffects = getEffectsForMode(mode, currentTier, {
         targetResolutionSetting: settingsState.targetResolutionSetting,
       });
-      const chainSummary = summarizeEffectChain(modeEffects, getEffectLabel);
-      summary.textContent = chainSummary || chrome.i18n.getMessage('noEffects');
+      const chainSummary: string[] = (summarizeEffectChain(modeEffects as readonly (EffectDescriptor | EnhancementEffect)[], "all") as string[]);
+      summary.textContent = chainSummary.join(" > ") || chrome.i18n.getMessage("noEffects");
       card.appendChild(summary);
 
       const cardContent = document.createElement('div');

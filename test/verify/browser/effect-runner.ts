@@ -13,6 +13,7 @@ import {
 } from '../../../src/core/gpu-resource-cache';
 import type { OptimizationFeatureFlags } from '../../../src/core/optimization-flags';
 import { resolveAnime4kPresetEffectChain } from '../../../src/engines/anime4k/preset-resolver';
+import { resolveAnime4kPreset } from '../../../src/engines/anime4k/preset-resolver';
 import type { Anime4KPresetId, PerformanceTier } from '../../../src/types';
 import {
   runGpuPerformanceSuite,
@@ -653,7 +654,7 @@ window.__probeEffectVerification = async () => {
 window.__resetEffectVerification = resetVerifyGpuContext;
 window.__runGpuPerformanceSuite = runGpuPerformanceSuite;
 window.__resolvePresetChain = (preset, tier) => resolveAnime4kPresetEffectChain(preset, tier)
-  .map(effect => effect.id);
+  .map((effect: any) => effect.id);
 
 async function loadVerificationVideo(url: string): Promise<HTMLVideoElement> {
   const video = document.createElement('video');
