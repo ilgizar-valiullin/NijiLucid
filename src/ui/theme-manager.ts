@@ -3,6 +3,7 @@
  * 负责主题切换和持久化
  */
 import { createLogger } from '../utils/logger';
+import { isExtensionContextValid, safeStorageGet, safeStorageSet } from '../utils/extension-context';
 
 export type ThemeMode = 'light' | 'dark' | 'auto';
 const logger = createLogger('theme');
@@ -75,7 +76,7 @@ export class ThemeManager {
    */
   private async loadTheme(): Promise<void> {
     try {
-      const result = await chrome.storage.sync.get<{ theme?: ThemeMode }>(['theme']);
+      const result = (await safeStorageGet<{ theme?: ThemeMode }>("sync", ["theme"])).value ?? {};
       if (result.theme && ['light', 'dark', 'auto'].includes(result.theme)) {
         this.currentTheme = result.theme as ThemeMode;
       }
@@ -91,7 +92,7 @@ export class ThemeManager {
    */
   private async saveTheme(): Promise<void> {
     try {
-      await chrome.storage.sync.set({ theme: this.currentTheme });
+      await safeStorageSet("sync", { theme: this.currentTheme });
     } catch (error) {
       logger.warn('Failed to save theme to storage.', error);
     }

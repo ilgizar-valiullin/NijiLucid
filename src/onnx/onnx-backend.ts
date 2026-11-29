@@ -84,8 +84,13 @@ export const onnxSpanX2Loader = async (): Promise<OnnxEffectPayload> => {
   const modelPath =
     (typeof chrome !== 'undefined' && chrome.runtime && chrome.runtime.getURL('models/spanx2_fp32.onnx')) ||
     'models/spanx2_fp32.onnx';
+  // ONNX realtime path: prefer 'webgpu' when the page has WebGPU (the renderer requires it
+  // anyway); wasm is only the fallback for non-WebGPU browsers. wasm/CPU measured at
+  // 1.85s/frame at 640x360 (0.5fps) and 7.4s at 1280x720 — see _bench_model.cjs — i.e.
+  // 44-450x over the 24fps frame budget, so wasm must never be the realtime default.
+  const providers = typeof navigator !== 'undefined' && navigator.gpu ? ['webgpu'] : ['wasm'];
   const session = await ort.InferenceSession.create(modelPath, {
-    executionProviders: ['wasm'],
+    executionProviders: providers,
     graphOptimizationLevel: 'all',
   });
   return {

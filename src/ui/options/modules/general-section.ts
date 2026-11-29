@@ -3,6 +3,7 @@ import { saveLocalSettings, saveSettings } from '../../../utils/settings';
 import { themeManager } from '../../theme-manager';
 import { showNotice } from '../../shared/notice';
 import { createLogger } from '../../../utils/logger';
+import { isExtensionContextValid } from '../../../utils/extension-context';
 import { getTierDisplayName } from './helpers';
 
 const logger = createLogger('options:general');
@@ -56,7 +57,7 @@ export function createGeneralSection(deps: GeneralSectionDeps): GeneralSectionCo
   async function render(): Promise<void> {
     requiredCrossOriginFixToggle.checked = deps.getCrossOriginFixEnabled();
     requiredThemeSelect.value = themeManager.getTheme();
-    requiredVersionNumberSpan.textContent = chrome.runtime.getManifest().version;
+    requiredVersionNumberSpan.textContent = isExtensionContextValid() && chrome.runtime && chrome.runtime.getManifest ? chrome.runtime.getManifest().version : "N/A";
     renderPerformanceMonitorMode();
 
     const tierIcons: Record<PerformanceTier, string> = {

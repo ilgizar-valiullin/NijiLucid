@@ -1,4 +1,5 @@
 import { buildErrorPresentation, type ErrorPresentationPhase } from '../error-presentation';
+import { isExtensionContextValid, safeRuntimeSendMessage } from '../../utils/extension-context';
 
 const ERROR_NOTIFICATION_Z_INDEX = '2147483647';
 
@@ -23,6 +24,7 @@ export class EnhancerErrorNotifier {
       enableCrossOriginFix: boolean;
     },
   ): void {
+    if (!isExtensionContextValid()) return;
     const content = buildErrorPresentation(error, {
       phase,
       enableCrossOriginFix: options.enableCrossOriginFix,
@@ -132,7 +134,7 @@ export class EnhancerErrorNotifier {
       link.style.display = 'block';
       link.onclick = (event) => {
         event.preventDefault();
-        chrome.runtime.sendMessage({ type: 'OPEN_OPTIONS_PAGE' });
+        void safeRuntimeSendMessage({ type: 'OPEN_OPTIONS_PAGE' });
       };
       notification.appendChild(link);
     }

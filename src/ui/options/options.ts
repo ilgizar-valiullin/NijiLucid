@@ -3,6 +3,7 @@ import '../common-vars.css';
 import { Sidebar } from './Sidebar';
 import { showNotice } from '../shared/notice';
 import { createLogger } from '../../utils/logger';
+import { isExtensionContextValid } from '../../utils/extension-context';
 import { setupInternationalization, getTierDisplayName } from './modules/helpers';
 import { createOptionsStateStore } from './modules/options-state';
 import { createModesSection } from './modules/modes-section';
@@ -55,14 +56,15 @@ async function renderAll(): Promise<void> {
 }
 
 function bindRuntimeRefresh(): void {
-  chrome.runtime.onMessage.addListener(async message => {
+  chrome.runtime.onMessage.addListener(async (message, _sender, sendResponse) => {
+    if (!isExtensionContextValid()) { sendResponse({ ok: false }); return true; }
     if (message.type === 'SETTINGS_UPDATED') {
       await refreshAll();
       logger.debug('Settings updated.', { tier: store.getCurrentTier() });
     }
   });
 
-  chrome.storage.onChanged.addListener((changes, areaName) => {
+  chrome.storage.onChanged.addListener((changes, areaName) => { if (!isExtensionContextValid()) return;
     if (areaName !== 'sync' && areaName !== 'local') {
       return;
     }

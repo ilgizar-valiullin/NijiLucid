@@ -1,3 +1,4 @@
+import { isExtensionContextValid, safeStorageGet, safeStorageSet, safeStorageRemove, safeRuntimeSendMessage } from '../utils/extension-context';
 import type { NijiLucidSettings } from '../types';
 import { getSettings } from './settings';
 import { compileWhitelistRules, type CompiledWhitelistRule } from './whitelist';
@@ -76,7 +77,7 @@ function ensureStorageListener(): void {
     return;
   }
 
-  chrome.storage.onChanged.addListener((changes, areaName) => {
+  chrome.storage.onChanged.addListener((changes, areaName) => { if (!isExtensionContextValid()) return; // drop stale events after context invalidation
     if (!shouldRefreshSnapshot(changes, areaName)) {
       return;
     }

@@ -27,15 +27,17 @@ import {
 import { clearTexturePool } from './texture-pool';
 import { getRequiredDeviceLimits } from './gpu-device-limits';
 import { createLogger } from '../utils/logger';
+import { safeStorageRemove, safeStorageSet } from '../utils/extension-context';
 
 // 测试配置
 const TEST_TIMEOUT_MS = 20000; // 单个测试超时时间
-const TEST_WIDTH = 1920;  // 测试输入宽度 (1080p)
+const TEST_WIDTH = 1920; // wasm bench baseline kept for the onboarding report  // 测试输入宽度 (1080p)
 const TEST_HEIGHT = 1080; // 测试输入高度
 const TARGET_WIDTH = 3840;  // 目标 4K
 const TARGET_HEIGHT = 2160;
 const TARGET_FRAME_TIME_24FPS = 1000 / 24; // 约 41.67ms
 const logger = createLogger('gpu-benchmark');
+const ONNX_PROVIDER = typeof navigator !== 'undefined' && navigator.gpu ? 'webgpu' : 'wasm';
 
 export const BENCHMARK_EFFECT_IDS: Readonly<Record<PerformanceTier, string>> = {
   performance: ONNX_SPAN_X2_EFFECT_ID,
@@ -244,7 +246,7 @@ export async function runGPUBenchmark(
     const gpuErrorMonitor = createBenchmarkGpuErrorMonitor(device);
 
     const benchmarkStartedAt = Date.now();
-    await chrome.storage.local.set({
+    await safeStorageSet('local', {
         benchmarkRunState: {
             status: 'running',
             startedAt: benchmarkStartedAt,
@@ -408,7 +410,7 @@ export async function runGPUBenchmark(
             completed: true,
         });
 
-        await chrome.storage.local.set({
+        await safeStorageSet('local', {
             benchmarkRunState: {
                 status: 'completed',
                 startedAt: benchmarkStartedAt,
@@ -420,7 +422,7 @@ export async function runGPUBenchmark(
 
         return result;
     } catch (error) {
-        await chrome.storage.local.set({
+        await safeStorageSet('local', {
             benchmarkRunState: {
                 status: 'failed',
                 failureReason: deviceLost ? 'device-lost' : classifyBenchmarkFailure(error),
@@ -433,7 +435,7 @@ export async function runGPUBenchmark(
         throw error;
     } finally {
         intentionalDestroy = true;
-        await chrome.storage.local.remove('_benchmarkInProgress');
+        await safeStorageRemove("local", "_benchmarkInProgress");
         gpuErrorMonitor.dispose();
         cleanupBenchmarkDevice(device);
         device.destroy();

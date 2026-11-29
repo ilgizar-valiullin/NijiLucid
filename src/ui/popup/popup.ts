@@ -15,6 +15,7 @@ import type { PerformanceTier, EnhancementMode, CustomMode } from '../../types';
 import { showNotice } from '../shared/notice';
 import { runSaveAction } from '../shared/save-action';
 import { createLogger } from '../../utils/logger';
+import { isExtensionContextValid } from '../../utils/extension-context';
 
 let currentTier: PerformanceTier = 'balanced';
 const logger = createLogger('popup');
@@ -25,7 +26,7 @@ document.addEventListener('DOMContentLoaded', async () => {
 
   const versionInfo = document.getElementById('version-info');
   if (versionInfo) {
-    versionInfo.textContent = chrome.runtime.getManifest().version;
+    versionInfo.textContent = isExtensionContextValid() && chrome.runtime && chrome.runtime.getManifest ? chrome.runtime.getManifest().version : "N/A";
   }
 
   document.querySelectorAll<HTMLElement>('[data-i18n]').forEach(element => {

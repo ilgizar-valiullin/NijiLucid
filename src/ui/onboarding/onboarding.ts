@@ -14,6 +14,7 @@ import type { BenchmarkRunState, PerformanceTier, RecommendedPresetModeId } from
 import type { BenchmarkProgress } from '../../core/gpu-benchmark';
 import { showNotice } from '../shared/notice';
 import { createLogger } from '../../utils/logger';
+import { isExtensionContextValid, safeRuntimeSendMessage } from '../../utils/extension-context';
 import { runSaveAction } from '../shared/save-action';
 
 const logger = createLogger('onboarding');
@@ -470,7 +471,7 @@ function applyI18n(): void {
 }
 
 function notifySettingsUpdated(): void {
-  void chrome.runtime.sendMessage({ type: 'SETTINGS_UPDATED' }).catch(error => {
+  void safeRuntimeSendMessage({ type: 'SETTINGS_UPDATED' }).catch((error: unknown) => {
     logger.warn('Failed to notify the extension about onboarding settings:', error);
   });
 }
